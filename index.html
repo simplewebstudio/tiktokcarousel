@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TikTok Gift Wheel</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font --><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Load Tone.js for sound --><script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Using TikTok's dark background color */
+            background-color: #121212;
+            color: #FFFFFF;
+            /* New TikTok-style background */
+            position: relative;
+            overflow: hidden; /* Hide overflowing gradients */
+            /* Ensure content is centered vertically on small screens */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        
+        /* --- Prize Slots --- */
+        #prizeSlots {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+            height: 80px; /* Give a fixed height */
+        }
+        .prize-slot {
+            width: 70px; /* Fixed size */
+            height: 70px; /* Fixed size */
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 2px dashed #555;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            
+            /* Initial state for animation */
+            opacity: 0;
+            transform: translateY(-20px);
+        }
+        .prize-slot.animate-appear {
+            animation: prize-slot-appear 0.5s ease-out forwards;
+        }
+
+        @keyframes prize-slot-appear {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .prize-slot img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 10px;
+        }
+
+        /* --- Wheel --- */
+        .wheel-container {
+            position: relative;
+            width: 400px;
+            height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            /* Responsive max width/height */
+            max-width: 90vw;
+            max-height: 90vw;
+        }
+
+        .wheel-pointer {
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 40px solid #FE2C55; /* TikTok Pink */
+            position: absolute;
+            top: -20px; /* Position it above the wheel */
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            filter: drop-shadow(0 -2px 2px rgba(0,0,0,0.3));
+        }
+
+        #wheelCanvas {
+            /* Canvas will be resized by JS, but this helps layout */
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- RESTORED SPIN BUTTON STYLES --- */
+        #spinButton {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90px;
+            height: 90px;
+            cursor: pointer;
+            border-radius: 50%;
+            border: 6px solid #FE2C55; /* Prominent pink border */
+            background-color: #FFFFFF; /* White background for the button */
+            padding: 10px;
+            transition: transform 0.1s ease-in-out, box-shadow 0.1s ease, opacity 0.3s ease;
+            box-shadow: 0 5px 15px rgba(254, 44, 85, 0.5); /* Stronger shadow */
+            z-index: 5; /* Ensure it's above the canvas */
+        }
+
+        #spinButton:active {
+            transform: translate(-50%, -50%) scale(0.95);
+            box-shadow: 0 2px 10px rgba(254, 44, 85, 0.5);
+        }
+        
+        #spinButton.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+        /* --- END RESTORED SPIN BUTTON STYLES --- */
+        
+        /* --- TikTok Background Glows --- */
+        body::before,
+        body::after {
+            content: '';
+            position: fixed;
+            z-index: -1;
+            border-radius: 50%;
+            filter: blur(150px);
+            opacity: 0.3;
+        }
+        
+        /* Cyan glow */
+        body::before {
+            width: 400px;
+            height: 400px;
+            background: #25F4EE;
+            top: -100px;
+            left: -100px;
+            animation: pulse-glow-cyan 8s infinite alternate;
+        }
+
+        /* Pink glow */
+        body::after {
+            width: 350px;
+            height: 350px;
+            background: #FE2C55;
+            bottom: -80px;
+            right: -80px;
+            animation: pulse-glow-pink 10s infinite alternate;
+        }
+        
+        @keyframes pulse-glow-cyan {
+            from { transform: scale(0.8) translate(0, 0); opacity: 0.2; }
+            to { transform: scale(1.1) translate(50px, 50px); opacity: 0.4; }
+        }
+        
+        @keyframes pulse-glow-pink {
+            from { transform: scale(0.9) translate(0, 0); opacity: 0.4; }
+            to { transform: scale(1.2) translate(-50px, -30px); opacity: 0.2; }
+        }
+
+        /* --- ADDED: Modal Animation --- */
+        .modal {
+            transition: opacity 0.3s ease-out;
+        }
+        
+        /* Initial hidden state for modal */
+        .modal.opacity-0 {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Animate the modal content panel */
+        .modal > div { /* Target the direct child panel */
+            transition: all 0.3s ease-out;
+            transform: scale(0.95);
+            opacity: 0;
+        }
+        
+        /* When modal is active, animate panel in */
+        .modal:not(.opacity-0) > div {
+            transform: scale(1);
+            opacity: 1;
+        }
+        /* --- END Modal Animation --- */
+        
+
+        /* New Animated Checkmark - REPLACED */
+        .svg-checkmark-container {
+            margin: 20px auto;
+        }
+
+        .svg-checkmark {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            display: block;
+            stroke-width: 5;
+            stroke: #25F4EE; /* Cyan */
+            stroke-miterlimit: 10;
+            margin: 0 auto;
+            box-shadow: 0 0 20px rgba(37, 244, 238, 0.5);
+            animation: scale-in-svg 0.5s ease-out, pulse-cyan-check 2s 0.5s infinite alternate;
+        }
+
+        .svg-checkmark__circle {
+            stroke-dasharray: 166;
+            stroke-dashoffset: 166;
+            stroke-width: 5;
+            stroke-miterlimit: 10;
+            stroke: #25F4EE;
+            fill: none;
+            animation: stroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) 0.3s forwards;
+        }
+
+        .svg-checkmark__check {
+            transform-origin: 50% 50%;
+            stroke-dasharray: 48;
+            stroke-dashoffset: 48;
+            animation: stroke 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.8s forwards;
+        }
+
+        @keyframes stroke {
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+        
+        @keyframes scale-in-svg {
+            from {
+                transform: scale(0);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes pulse-cyan-check {
+            from { box-shadow: 0 0 15px rgba(37, 244, 238, 0.3); }
+            to { box-shadow: 0 0 35px rgba(37, 244, 238, 0.8); }
+        }
+        
+        /* --- New Fireworks --- */
+        #fireworks-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0;
+            transition: opacity 0.5s ease-out;
+        }
+        
+        .firework {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background-color: #FFF;
+            border-radius: 50%;
+            animation: firework-explode 1.2s ease-out forwards;
+        }
+
+        @keyframes firework-explode {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(30);
+                opacity: 0;
+            }
+        }
+        
+        /* --- ADDED DYNAMIC KEYFRAME FOR FIREWORKS --- */
+        @keyframes particle-move {
+            0% {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(var(--x), var(--y)) scale(0);
+                opacity: 0;
+            }
+        }
+        /* --- End Fireworks --- */
+
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- New Prize Slots --><div id="prizeSlots">
+        <div id="prize-1" class="prize-slot"></div>
+        <div id="prize-2" class="prize-slot"></div>
+        <div id="prize-3" class="prize-slot"></div>
+    </div>
+
+    <h1 class="text-3xl font-bold mb-6 text-white text-center">Spin to Win TikTok Gifts!</h1>
+
+    <div class="wheel-container">
+        <!-- The pointer --><div class="wheel-pointer"></div>
+        
+        <!-- Canvas where the wheel is drawn --><canvas id="wheelCanvas" width="400" height="400"></canvas>
+        
+        <!-- The new TikTok spin button --><img src="https://i.ibb.co/0RStMMwK/pngimg-com-tiktok-PNG27.png" 
+             alt="Spin" 
+             id="spinButton"
+             onerror="this.src='https://placehold.co/80x80/FE2C55/FFFFFF?text=Spin'">
+    </div>
+
+    <!-- Modal to display the result (hidden by default) --><div id="resultModal" class="modal fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 opacity-0 pointer-events-none z-50">
+        <div class="bg-gray-800 rounded-lg shadow-xl p-8 max-w-sm w-full text-center">
+            <h2 class="text-2xl font-bold mb-4 text-white">You Won!</h2>
+            <div id="resultContent" class="flex justify-center mb-6">
+                <!-- Prize image will be inserted here --></div>
+            <button id="closeModalButton" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                Spin Again
+            </button>
+        </div>
+    </div>
+    
+    <!-- New Modal for Name Entry (hidden by default) --><div id="nameModal" class="modal fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center p-4 opacity-0 pointer-events-none z-50">
+        <div id="nameModalContent" class="bg-gray-800 rounded-lg shadow-xl p-8 max-w-sm w-full text-center">
+            
+            <!-- Step 1: Name Entry --><div id="nameEntryStep">
+                <h2 class="text-2xl font-bold mb-4 text-white">Congratulations!</h2>
+                <p class="mb-4 text-gray-300">You won 3 gifts! Please enter your name to claim.</p>
+                <form id="nameForm">
+                    <input type="text" id="nameInput" placeholder="Enter your TikTok name" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-pink-500" required>
+                    <button type="submit" class="w-full mt-4 bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-3 px-4 rounded-lg transition-colors">
+                        Claim Gifts
+                    </button>
+                </form>
+            </div>
+            
+            <!-- Step 2: Final Message --><div id="finalCongratsStep" class="hidden">
+                <h2 id="congratsMessage" class="text-2xl font-bold mb-2 text-white"></h2>
+                <p class="mb-4 text-lg text-cyan-400">Check your TikTok account!</p>
+                
+                <!-- New SVG Checkmark --><div class="svg-checkmark-container">
+                    <svg class="svg-checkmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                        <circle class="svg-checkmark__circle" cx="26" cy="26" r="25" fill="none"/>
+                        <path class="svg-checkmark__check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+                    </svg>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <!-- New Fireworks Container --><div id="fireworks-container"></div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- MOVED: Define numSegments and segmentAngle here ---
+            const numSegments = 12;
+            const segmentAngle = (2 * Math.PI) / numSegments;
+            
+            const canvas = document.getElementById('wheelCanvas');
+            const spinButton = document.getElementById('spinButton');
+            
+            // Prize Modal
+            const resultModal = document.getElementById('resultModal');
+            const resultContent = document.getElementById('resultContent');
+            const closeModalButton = document.getElementById('closeModalButton');
+            
+            // Name Modal
+            const nameModal = document.getElementById('nameModal');
+            const nameModalContent = document.getElementById('nameModalContent');
+            const nameEntryStep = document.getElementById('nameEntryStep');
+            const finalCongratsStep = document.getElementById('finalCongratsStep');
+            const nameForm = document.getElementById('nameForm');
+            const nameInput = document.getElementById('nameInput');
+            const congratsMessage = document.getElementById('congratsMessage');
+            
+            // Prize Slots
+            const prizeSlots = [
+                document.getElementById('prize-1'),
+                document.getElementById('prize-2'),
+                document.getElementById('prize-3')
+            ];
+            
+            // Fireworks
+            const fireworksContainer = document.getElementById('fireworks-container');
+            
+            if (!canvas || !canvas.getContext) {
+                console.error("Canvas not supported or not found");
+                return;
+            }
+            
+            const ctx = canvas.getContext('2d');
+            
+            // --- RESTORED: Added missing variable declarations ---
+            let radius, centerX, centerY;
+            let imagesLoaded = 0;
+            let currentAngle = 0;
+            
+            // --- Responsive Canvas Logic ---
+            // Set canvas size based on its container
+            function resizeCanvas() {
+                const container = canvas.parentElement;
+                const size = Math.min(container.clientWidth, container.clientHeight);
+                canvas.width = size;
+                canvas.height = size;
+                
+                // Update dynamic wheel properties
+                radius = canvas.width / 2;
+                centerX = radius;
+                centerY = radius;
+                
+                // Redraw the wheel if gifts are loaded
+                if (imagesLoaded === numSegments) {
+                    drawWheel(currentAngle);
+                }
+            }
+            
+            // --- RESTORED: All missing variables and functions ---
+            
+            let isSpinning = false;
+            const spinDuration = 2500; // 2.5 seconds, faster spin
+
+            // --- State for Gifts ---
+            let giftsWon = [];
+            let giftsWonCount = 0;
+            const maxGifts = 3;
+            
+            // --- New: Keep track of available gifts ---
+            let availableGiftIndices = Array.from({ length: numSegments }, (_, i) => i);
+
+            // --- Sound Synthesizer ---
+            let synth;
+            if (window.Tone) {
+                 synth = new Tone.Synth({
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.3, release: 0.5 }
+                }).toDestination();
+            }
+
+            function playFanfare() {
+                if (!synth) return;
+                const now = Tone.now();
+                synth.triggerAttackRelease("C4", "8n", now);
+                synth.triggerAttackRelease("E4", "8n", now + 0.2);
+                synth.triggerAttackRelease("G4", "8n", now + 0.4);
+                synth.triggerAttackRelease("C5", "4n", now + 0.6);
+            }
+            
+            // --- New Fireworks Function ---
+            function triggerFireworks() {
+                fireworksContainer.innerHTML = ''; // Clear old fireworks
+                fireworksContainer.style.opacity = '1';
+                
+                const colors = ['#FE2C55', '#25F4EE', '#FFFFFF'];
+                
+                for (let i = 0; i < 20; i++) {
+                    const fw = document.createElement('div');
+                    fw.className = 'firework';
+                    fw.style.left = `${Math.random() * 100}vw`;
+                    fw.style.top = `${Math.random() * 100}vh`;
+                    
+                    // Create particles for each firework
+                    for (let j = 0; j < 15; j++) {
+                        const particle = document.createElement('div');
+                        particle.style.position = 'absolute';
+                        particle.style.width = '3px';
+                        particle.style.height = '3px';
+                        particle.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                        particle.style.borderRadius = '50%';
+                        
+                        // Set random trajectory
+                        const angle = Math.random() * Math.PI * 2;
+                        const distance = Math.random() * 40 + 20;
+                        particle.style.setProperty('--x', `${Math.cos(angle) * distance}px`);
+                        particle.style.setProperty('--y', `${Math.sin(angle) * distance}px`);
+
+                        // Update animation to use CSS variables
+                        fw.style.animation = 'none'; // Base element doesn't move
+                        particle.style.animation = `particle-move 1.2s ${Math.random() * 0.3}s ease-out forwards`;
+                        fw.appendChild(particle); // Append particle to firework
+                    }
+                    fireworksContainer.appendChild(fw);
+                }
+                
+                // Hide fireworks after animation
+                setTimeout(() => {
+                    fireworksContainer.style.opacity = '0';
+                }, 1500);
+            }
+            // --- End Sound & FX ---
+
+            const segmentColors = [
+                '#FE2C55', '#25F4EE', '#121212', '#FFFFFF',
+                '#FE2C55', '#25F4EE', '#121212', '#FFFFFF',
+                '#FE2C55', '#25F4EE', '#121212', '#FFFFFF', 
+            ];
+
+            const giftUrls = [
+                'https://i.ibb.co/ZpxLY4m6/gift1.webp', 'https://i.ibb.co/mCdCQX8Z/gift2.webp',
+                'https://i.ibb.co/b5VckzTT/gift3.webp', 'https://i.ibb.co/hJP8svJJ/gift4.webp',
+                'https://i.ibb.co/7JzjcBvM/gift5.webp', 'https://i.ibb.co/d4Ctmz05/gift6.webp',
+                'https://i.ibb.co/B24wxPg2/gift7.webp', 'https://i.ibb.co/hRFqt90C/gift9.webp',
+                'https://i.ibb.co/QvphLh27/gift10.webp', 'https://i.ibb.co/4n79cVDV/gift11.webp',
+                'https://i.ibb.co/0pqJg4DH/gift12.webp', 'https://i.ibb.co/ynzdH4G6/gift13.webp'
+            ];
+
+            const gifts = [];
+
+            // Preload all gift images
+            giftUrls.forEach((url, index) => {
+                const img = new Image();
+                img.src = url;
+                img.onerror = () => {
+                    console.warn(`Failed to load image: ${url}. Using placeholder.`);
+                    const placeholder = new Image();
+                    placeholder.src = `https://placehold.co/60x60/FE2C55/FFFFFF?text=Gift+${index + 1}`;
+                    placeholder.onload = () => {
+                        gifts[index] = placeholder;
+                        checkAllImagesLoaded();
+                    };
+                };
+                img.onload = () => {
+                    gifts[index] = img;
+                    checkAllImagesLoaded();
+                };
+            });
+
+            function checkAllImagesLoaded() {
+                imagesLoaded++;
+                if (imagesLoaded === numSegments) {
+                    console.log("All gift images loaded.");
+                    resizeCanvas(); // Initial draw replaced by resize
+                }
+            }
+
+            // Function to draw the entire wheel
+            function drawWheel(rotation) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(rotation);
+                ctx.translate(-centerX, -centerY);
+
+                for (let i = 0; i < numSegments; i++) {
+                    const startAngle = i * segmentAngle;
+                    const endAngle = startAngle + segmentAngle;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                    ctx.closePath();
+                    ctx.fillStyle = segmentColors[i % segmentColors.length];
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#333';
+                    ctx.stroke();
+
+                    const gift = gifts[i];
+                    if (gift) {
+                        ctx.save();
+                        const angle = startAngle + segmentAngle / 2;
+                        // Adjust image distance based on radius
+                        const imgX = centerX + (radius * 0.7) * Math.cos(angle);
+                        const imgY = centerY + (radius * 0.7) * Math.sin(angle);
+                        ctx.translate(imgX, imgY);
+                        ctx.rotate(angle + Math.PI / 2);
+                        // Scale image size with radius
+                        const imgSize = radius * 0.25; 
+                        ctx.drawImage(gift, -imgSize / 2, -imgSize / 2, imgSize, imgSize);
+                        ctx.restore();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // Easing function for a smooth spin
+            function easeInOutCubic(t) {
+                return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+
+            // Animate the spin
+            function animateSpin(startTime, startAngle, endAngle, winningIndex) {
+                const now = Date.now();
+                const elapsed = now - startTime;
+                
+                if (elapsed >= spinDuration) {
+                    currentAngle = endAngle;
+                    drawWheel(currentAngle);
+                    isSpinning = false;
+                    showResult(winningIndex); // Show result *after* spin ends, pass winner
+                } else {
+                    const t = elapsed / spinDuration;
+                    const easedT = easeInOutCubic(t);
+                    currentAngle = startAngle + (endAngle - startAngle) * easedT;
+                    drawWheel(currentAngle);
+                    requestAnimationFrame(() => animateSpin(startTime, startAngle, endAngle, winningIndex));
+                }
+            }
+
+            // Start the spin
+            function spin() {
+                // Check if already spinning or if max gifts reached
+                if (isSpinning || giftsWonCount >= maxGifts) return;
+                
+                isSpinning = true;
+                
+                // --- New Logic: Pick a winning segment from available ones ---
+                const availableIndexPosition = Math.floor(Math.random() * availableGiftIndices.length);
+                const winningIndex = availableGiftIndices.splice(availableIndexPosition, 1)[0];
+                
+                // --- CORRECTED ANGLE CALCULATION ---
+                // Calculate the middle angle of the winning segment
+                const middleOfSegmentAngle = (winningIndex * segmentAngle) + (segmentAngle / 2);
+                
+                // The pointer is at 12 o'clock, which is 1.5 * Math.PI (or 270 deg)
+                const pointerAngle = 1.5 * Math.PI; 
+                
+                // Add jitter so it doesn't land on the *exact* same spot
+                const jitter = (Math.random() - 0.5) * segmentAngle * 0.8; // Land within 80% of segment
+                
+                // The targetAngle is the angle the wheel needs to be at so the
+                // middle of the winning segment is under the pointer.
+                // We calculate this by (pointerAngle - middleOfSegmentAngle)
+                const targetAngle = (pointerAngle - middleOfSegmentAngle) + jitter;
+                // --- END CORRECTED CALCULATION ---
+
+                const fullSpins = 10 * 2 * Math.PI; // 10 full rotations
+                const startAngle = currentAngle;
+                
+                // Calculate end angle:
+                // 1. Get current rotation, find the start of the next full rotation
+                // 2. Add the full spins
+                // 3. Add the target angle
+                const endAngle = Math.ceil(startAngle / (2 * Math.PI)) * (2 * Math.PI) + fullSpins + targetAngle;
+
+                const startTime = Date.now();
+
+                animateSpin(startTime, startAngle, endAngle, winningIndex);
+            }
+
+            // Show the prize - Now takes winningIndex as argument
+            function showResult(winningIndex) {
+                const winningGift = gifts[winningIndex];
+                
+                if (winningGift) {
+                    giftsWon.push(winningGift.src);
+                    giftsWonCount++;
+                    // --- FIX: Pass the specific gift and the slot index to update ---
+                    updatePrizeSlots(winningGift.src, giftsWonCount - 1); 
+                    
+                    resultContent.innerHTML = `<img src="${winningGift.src}" alt="Prize" class="w-32 h-32 object-contain rounded-lg">`;
+                } else {
+                    resultContent.innerHTML = `<p class="text-white">Prize ${winningIndex + 1}</p>`;
+                }
+
+                // Check if max gifts reached
+                if (giftsWonCount >= maxGifts) {
+                    closeModalButton.style.display = 'none'; // Hide button
+                    spinButton.classList.add('disabled');
+                    
+                    // --- New Flow ---
+                    playFanfare();
+                    triggerFireworks();
+                    
+                    // Show name modal after a delay, close this one
+                    setTimeout(() => {
+                        hideModal(resultModal);
+                        showNameEntry();
+                    }, 1500); // 1.5 second to see gift
+                    
+                } else {
+                    closeModalButton.textContent = "Spin Again";
+                    closeModalButton.style.display = 'block';
+                }
+                
+                showModal(resultModal);
+            }
+            
+            // --- Updated Function: Update Prize Slots with Animation ---
+            // --- CORRECTED: This function now only updates the *one* new slot ---
+            function updatePrizeSlots(giftSrc, slotIndex) {
+                if (slotIndex < prizeSlots.length) {
+                    const slot = prizeSlots[slotIndex];
+                    slot.innerHTML = `<img src="${giftSrc}" alt="Won Gift ${slotIndex + 1}">`;
+                    slot.style.borderColor = '#25F4EE'; // Change border to cyan
+                    slot.style.background = 'rgba(37, 244, 238, 0.1)';
+                    
+                    // Add animation class to just this slot
+                    slot.classList.add('animate-appear');
+                }
+            }
+
+            // --- New Function: Show Name Modal ---
+            function showNameEntry() {
+                // playFanfare(); // Moved to showResult
+                showModal(nameModal);
+            }
+            
+            // --- END RESTORED FUNCTIONS ---
+            
+            // --- New Generic Show/Hide Modal Functions ---
+            function showModal(modal) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+            }
+            
+            function hideModal(modal) {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+            }
+            
+            // --- Event Listeners ---
+            spinButton.addEventListener('click', spin);
+            
+            // Resize listener
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Close Result Modal
+            closeModalButton.addEventListener('click', () => {
+                hideModal(resultModal);
+                // If max gifts, show name modal (fallback, though new flow should hide button)
+                if (giftsWonCount >= maxGifts && !nameModal.classList.contains('opacity-0')) {
+                    showNameEntry();
+                }
+            });
+
+            // Close modal on background click
+            resultModal.addEventListener('click', (e) => {
+                // Only allow bg click close if not final win
+                if (e.target === resultModal && giftsWonCount < maxGifts) {
+                    hideModal(resultModal);
+                }
+            });
+            
+            // Name Form Submission
+            nameForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const name = nameInput.value;
+                if (name.trim()) {
+                    congratsMessage.textContent = `Congratulations, ${name}!`;
+                    nameEntryStep.classList.add('hidden');
+                    finalCongratsStep.classList.remove('hidden');
+                }
+            });
+
+            // Initial Resize to set wheel size
+            resizeCanvas();
+        });
+    </script>
+</body>
+</html>
+
+
+
